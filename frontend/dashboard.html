@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Ethara — Dashboard</title>
+  <link rel="stylesheet" href="assets/style.css"/>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-icon">⬡</span>
+        <span>Ethara</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="dashboard.html" class="nav-item active">
+          <span class="nav-icon">⊞</span> Dashboard
+        </a>
+        <a href="projects.html" class="nav-item">
+          <span class="nav-icon">◫</span> Projects
+        </a>
+        <a href="#" class="nav-item" onclick="showMyTasks()">
+          <span class="nav-icon">✓</span> My Tasks
+        </a>
+      </nav>
+      <div class="sidebar-user">
+        <div class="user-avatar" id="userAvatar"></div>
+        <div class="user-info">
+          <span id="userName"></span>
+          <span id="userRole" class="role-badge"></span>
+        </div>
+        <button onclick="logout()" class="logout-btn" title="Logout">⏻</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <div class="page-header">
+        <div>
+          <h2>Dashboard</h2>
+          <p class="subtitle">Welcome back, <span id="welcomeName"></span></p>
+        </div>
+      </div>
+
+      <!-- Stats Cards -->
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card" data-color="blue">
+          <div class="stat-icon">📋</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statTotal">—</span>
+            <span class="stat-label">Total Tasks</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="purple">
+          <div class="stat-icon">🔵</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statTodo">—</span>
+            <span class="stat-label">To Do</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="orange">
+          <div class="stat-icon">⚡</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statInProgress">—</span>
+            <span class="stat-label">In Progress</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="green">
+          <div class="stat-icon">✅</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statDone">—</span>
+            <span class="stat-label">Completed</span>
+          </div>
+        </div>
+        <div class="stat-card" data-color="red">
+          <div class="stat-icon">🔴</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statOverdue">—</span>
+            <span class="stat-label">Overdue</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Tasks -->
+      <div class="section-card">
+        <div class="section-header">
+          <h3>Recent Tasks</h3>
+          <a href="projects.html" class="link-btn">View Projects →</a>
+        </div>
+        <div id="recentTasks" class="task-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/mock-api.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    requireAuth();
+    loadDashboard();
+
+    async function loadDashboard() {
+      const user = getUser();
+      document.getElementById('userName').textContent = user.name;
+      document.getElementById('welcomeName').textContent = user.name.split(' ')[0];
+      document.getElementById('userRole').textContent = user.role;
+      document.getElementById('userRole').className = `role-badge role-${user.role}`;
+      document.getElementById('userAvatar').textContent = user.name[0].toUpperCase();
+
+      try {
+        const stats = await api.get('/tasks/stats/dashboard');
+        animateCount('statTotal', stats.total);
+        animateCount('statTodo', stats.todo);
+        animateCount('statInProgress', stats.inProgress);
+        animateCount('statDone', stats.done);
+        animateCount('statOverdue', stats.overdue);
+
+        const tasks = await api.get('/tasks/my');
+        const container = document.getElementById('recentTasks');
+        if (!tasks.length) {
+          container.innerHTML = '<p class="empty-state">No tasks assigned to you yet.</p>';
+          return;
+        }
+        container.innerHTML = tasks.slice(0, 8).map(t => taskCard(t)).join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function animateCount(id, target) {
+      const el = document.getElementById(id);
+      let count = 0;
+      const step = Math.ceil(target / 20);
+      const timer = setInterval(() => {
+        count = Math.min(count + step, target);
+        el.textContent = count;
+        if (count >= target) clearInterval(timer);
+      }, 40);
+    }
+
+    function showMyTasks() { window.location.href = 'projects.html'; }
+  </script>
+</body>
+</html>

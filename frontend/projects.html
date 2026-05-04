@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Ethara — Projects</title>
+  <link rel="stylesheet" href="assets/style.css"/>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-icon">⬡</span>
+        <span>Ethara</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="dashboard.html" class="nav-item">
+          <span class="nav-icon">⊞</span> Dashboard
+        </a>
+        <a href="projects.html" class="nav-item active">
+          <span class="nav-icon">◫</span> Projects
+        </a>
+        <a href="#" class="nav-item" onclick="filterMyTasks()">
+          <span class="nav-icon">✓</span> My Tasks
+        </a>
+      </nav>
+      <div class="sidebar-user">
+        <div class="user-avatar" id="userAvatar"></div>
+        <div class="user-info">
+          <span id="userName"></span>
+          <span id="userRole" class="role-badge"></span>
+        </div>
+        <button onclick="logout()" class="logout-btn" title="Logout">⏻</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div class="page-header">
+        <div>
+          <h2>Projects</h2>
+          <p class="subtitle">Manage your team's projects</p>
+        </div>
+        <button class="btn-primary" id="newProjectBtn" onclick="openProjectModal()" style="display:none">
+          + New Project
+        </button>
+      </div>
+
+      <div id="projectsGrid" class="projects-grid"></div>
+    </main>
+  </div>
+
+  <!-- Project Modal -->
+  <div id="projectModal" class="modal-overlay" onclick="closeModal(event, 'projectModal')">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="projectModalTitle">New Project</h3>
+        <button onclick="closeModalById('projectModal')" class="modal-close">✕</button>
+      </div>
+      <form onsubmit="saveProject(event)">
+        <div class="form-group">
+          <label>Project Name</label>
+          <input type="text" id="pName" placeholder="Project name" required/>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea id="pDesc" placeholder="Brief description..." rows="3"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="pStatus">
+            <option value="active">Active</option>
+            <option value="on-hold">On Hold</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Team Members</label>
+          <div id="memberCheckboxes" class="checkbox-list"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" onclick="closeModalById('projectModal')" class="btn-secondary">Cancel</button>
+          <button type="submit" class="btn-primary">Save Project</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="assets/mock-api.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    requireAuth();
+    let editingProjectId = null;
+    let allUsers = [];
+
+    async function init() {
+      const user = getUser();
+      document.getElementById('userName').textContent = user.name;
+      document.getElementById('userRole').textContent = user.role;
+      document.getElementById('userRole').className = `role-badge role-${user.role}`;
+      document.getElementById('userAvatar').textContent = user.name[0].toUpperCase();
+
+      if (user.role === 'admin') {
+        document.getElementById('newProjectBtn').style.display = 'flex';
+        allUsers = await api.get('/users');
+      }
+      loadProjects();
+    }
+
+    async function loadProjects() {
+      const grid = document.getElementById('projectsGrid');
+      grid.innerHTML = '<div class="loading-spinner"></div>';
+      try {
+        const projects = await api.get('/projects');
+        if (!projects.length) {
+          grid.innerHTML = '<p class="empty-state">No projects yet. Create one to get started!</p>';
+          return;
+        }
+        grid.innerHTML = projects.map(p => projectCard(p)).join('');
+        setTimeout(() => grid.querySelectorAll('.project-card').forEach((c, i) => {
+          setTimeout(() => c.classList.add('visible'), i * 80);
+        }), 50);
+      } catch (e) { grid.innerHTML = `<p class="error-msg">${e.message}</p>`; }
+    }
+
+    function projectCard(p) {
+      const user = getUser();
+      const statusColor = { active: 'green', 'on-hold': 'orange', completed: 'blue' }[p.status];
+      return `
+        <div class="project-card" onclick="window.location.href='project.html?id=${p._id}'">
+          <div class="project-card-header">
+            <div class="project-icon">${p.name[0].toUpperCase()}</div>
+            <span class="status-badge status-${statusColor}">${p.status}</span>
+          </div>
+          <h3 class="project-name">${p.name}</h3>
+          <p class="project-desc">${p.description || 'No description'}</p>
+          <div class="project-footer">
+            <div class="member-avatars">
+              ${(p.members || []).slice(0, 4).map(m =>
+                `<div class="mini-avatar" title="${m.name}">${m.name[0]}</div>`
+              ).join('')}
+              ${p.members?.length > 4 ? `<div class="mini-avatar">+${p.members.length - 4}</div>` : ''}
+            </div>
+            ${user.role === 'admin' ? `
+              <div class="card-actions" onclick="event.stopPropagation()">
+                <button onclick="openEditProject('${p._id}')" class="icon-btn" title="Edit">✎</button>
+                <button onclick="deleteProject('${p._id}')" class="icon-btn danger" title="Delete">🗑</button>
+              </div>` : ''}
+          </div>
+        </div>`;
+    }
+
+    async function openProjectModal() {
+      editingProjectId = null;
+      document.getElementById('projectModalTitle').textContent = 'New Project';
+      document.getElementById('pName').value = '';
+      document.getElementById('pDesc').value = '';
+      document.getElementById('pStatus').value = 'active';
+      renderMemberCheckboxes([]);
+      document.getElementById('projectModal').classList.add('active');
+    }
+
+    async function openEditProject(id) {
+      editingProjectId = id;
+      const p = await api.get(`/projects/${id}`);
+      document.getElementById('projectModalTitle').textContent = 'Edit Project';
+      document.getElementById('pName').value = p.name;
+      document.getElementById('pDesc').value = p.description;
+      document.getElementById('pStatus').value = p.status;
+      renderMemberCheckboxes(p.members.map(m => m._id));
+      document.getElementById('projectModal').classList.add('active');
+    }
+
+    function renderMemberCheckboxes(selected) {
+      const container = document.getElementById('memberCheckboxes');
+      container.innerHTML = allUsers.map(u => `
+        <label class="checkbox-item">
+          <input type="checkbox" value="${u._id}" ${selected.includes(u._id) ? 'checked' : ''}/>
+          <span>${u.name} <em>(${u.role})</em></span>
+        </label>`).join('');
+    }
+
+    async function saveProject(e) {
+      e.preventDefault();
+      const members = [...document.querySelectorAll('#memberCheckboxes input:checked')].map(i => i.value);
+      const body = {
+        name: document.getElementById('pName').value,
+        description: document.getElementById('pDesc').value,
+        status: document.getElementById('pStatus').value,
+        members,
+      };
+      try {
+        if (editingProjectId) await api.put(`/projects/${editingProjectId}`, body);
+        else await api.post('/projects', body);
+        closeModalById('projectModal');
+        loadProjects();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteProject(id) {
+      if (!confirm('Delete this project and all its tasks?')) return;
+      await api.delete(`/projects/${id}`);
+      loadProjects();
+    }
+
+    function filterMyTasks() { window.location.href = 'dashboard.html'; }
+
+    init();
+  </script>
+</body>
+</html>
